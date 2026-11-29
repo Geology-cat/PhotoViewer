@@ -3,7 +3,7 @@ import Foundation
 /// フォルダ内の写真ファイルとサブフォルダを列挙する
 enum FolderScanner {
     private static let fileKeys: [URLResourceKey] = [
-        .isRegularFileKey, .fileSizeKey, .contentModificationDateKey,
+        .isRegularFileKey, .fileSizeKey, .contentModificationDateKey, .isHiddenKey, .isDirectoryKey,
     ]
 
     struct ScanResult: Sendable {
@@ -39,17 +39,28 @@ enum FolderScanner {
     static func scanPhotos(in folder: URL, recursive: Bool = false, other: (URL) -> Void = { _ in }) -> [PhotoItem] {
         let fm = FileManager.default
         var urls: [URL] = []
+        // 隠したサイドカー（隠し属性の付いた .xmp）も集めるため、OS の「隠しファイルを飛ばす」は使わず自分で選り分ける
         if recursive {
             let e = fm.enumerator(at: folder, includingPropertiesForKeys: fileKeys,
-                                  options: [.skipsHiddenFiles, .skipsPackageDescendants])
+                                  options: [.skipsPackageDescendants])
             while let u = e?.nextObject() as? URL {
-                if SupportedFormats.isSupported(u) { urls.append(u) } else { other(u) }
+                switch classify(u) {
+                case .photo: urls.append(u)
+                case .other: other(u)
+                case .hidden:
+                    // ファイルのときに呼ぶと、直前に入ったフォルダの残りまで飛ばしてしまうため、フォルダのときだけ呼ぶ
+                    if (try? u.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { e?.skipDescendants() }
+                }
             }
         } else {
             let all = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: fileKeys,
-                                                   options: [.skipsHiddenFiles, .skipsPackageDescendants])) ?? []
+                                                   options: [.skipsPackageDescendants])) ?? []
             for u in all {
-                if SupportedFormats.isSupported(u) { urls.append(u) } else { other(u) }
+                switch classify(u) {
+                case .photo: urls.append(u)
+                case .other: other(u)
+                case .hidden: break
+                }
             }
         }
         var items: [PhotoItem] = []
@@ -60,6 +71,18 @@ enum FolderScanner {
                                    modificationDate: v.contentModificationDate ?? .distantPast))
         }
         return items
+    }
+
+    private enum Entry { case photo, other, hidden }
+
+    /// 列挙したものを、写真・その他（サイドカーの候補）・飛ばすもの（隠しファイル・隠しフォルダ）に分ける
+    /// - 名前が「.」で始まるもの（._ で始まる AppleDouble など）は、サイドカーでも飛ばす
+    /// - 隠し属性の付いたものは、.xmp だけを残す
+    private static func classify(_ url: URL) -> Entry {
+        if url.lastPathComponent.hasPrefix(".") { return .hidden }
+        if url.pathExtension.lowercased() == "xmp" { return .other }
+        if (try? url.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true { return .hidden }
+        return SupportedFormats.isSupported(url) ? .photo : .other
     }
 
     /// サブフォルダ一覧（隠しフォルダ・パッケージ（.app や .photoslibrary）は除く）

@@ -119,6 +119,8 @@ final class PhotoCollectionView: NSCollectionView {
     var onRate: (([URL], Int) -> Void)?
     var onToggleDeveloped: (([URL]) -> Void)?
     var onTrash: (([URL]) -> Void)?
+    /// ドラッグするファイルと一緒に運ぶサイドカー（.xmp）
+    var sidecarsForDrag: (([URL]) -> [URL])?
 
     /// 右クリック：未選択のセルならそのセルだけを選択してからメニューを出す
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -193,6 +195,7 @@ final class PhotoCollectionView: NSCollectionView {
                 anchorBase = selectionIndexPaths
             }
             applyClickSelection(anchorBase.union(range), added: [path])
+            if selectionIndexPaths.contains(path) { dragStart = (event.locationInWindow, event, path, false) }
             return
         }
         if flags.contains(.command) {
@@ -202,6 +205,7 @@ final class PhotoCollectionView: NSCollectionView {
             applyClickSelection(sel, added: adding ? [path] : [])
             anchor = path
             anchorBase = sel
+            if adding { dragStart = (event.locationInWindow, event, path, false) }
             return
         }
         if selectionIndexPaths.contains(path) && selectionIndexPaths.count > 1 {
@@ -209,16 +213,19 @@ final class PhotoCollectionView: NSCollectionView {
             // （ボタンを離したときに、ドラッグしていなければ 1 つにする）
             anchor = path
             anchorBase = [path]
-            dragStart = (event.locationInWindow, event, path)
+            dragStart = (event.locationInWindow, event, path, true)
             return
         }
-        super.mouseDown(with: event)
+        // 普通のクリック：その 1 枚だけを選ぶ。ドラッグはサイドカーも運ぶため、標準のドラッグではなく自前で始める
+        applyClickSelection([path], added: [path])
         anchor = path
         anchorBase = selectionIndexPaths
+        dragStart = (event.locationInWindow, event, path, false)
     }
 
-    /// 複数選択中の選択済みセルを押した位置（ここからドラッグを始められるようにする）
-    private var dragStart: (point: NSPoint, event: NSEvent, path: IndexPath)?
+    /// セルを押した位置（ここからドラッグを始める）
+    /// collapse：離したときに押したセルだけの選択にするか（複数選択中の選択済みセルを押したとき）
+    private var dragStart: (point: NSPoint, event: NSEvent, path: IndexPath, collapse: Bool)?
 
     override func mouseDragged(with event: NSEvent) {
         guard let start = dragStart else {
@@ -237,6 +244,7 @@ final class PhotoCollectionView: NSCollectionView {
             return
         }
         dragStart = nil
+        guard start.collapse else { return }
         // ドラッグしなかった：ダブルクリックでなければ、少し後で押したセルだけの選択にする
         let path = start.path
         let work = DispatchWorkItem { [weak self] in
@@ -248,7 +256,14 @@ final class PhotoCollectionView: NSCollectionView {
 
     // MARK: - Finder などへのドラッグ
 
-    /// 選択中のファイルをドラッグする（複数選択中の選択済みセルから始めたとき。1 枚だけのときは標準の動作に任せる）
+    /// ドラッグで運ぶもの：選択中のファイルと、一緒に運ぶサイドカー
+    /// （RAW＋JPEG の片方だけのときはサイドカーを運ばない。決まりは sidecarsForDrag を渡す側が持つ）
+    func draggedURLs() -> (files: [URL], sidecars: [URL]) {
+        let files = urlsForIndexPaths?(selectionIndexPaths) ?? []
+        return (files, files.isEmpty ? [] : sidecarsForDrag?(files) ?? [])
+    }
+
+    /// 選択中のファイルをドラッグする
     private func beginDraggingSelection(with event: NSEvent) {
         pendingCollapse?.cancel()
         pendingCollapse = nil
@@ -269,7 +284,13 @@ final class PhotoCollectionView: NSCollectionView {
             }
             items.append(drag)
         }
-        guard !items.isEmpty else { return }
+        guard let first = items.first else { return }
+        // サイドカーは絵を出さずに一緒に渡す（Finder が写真と同じく移動・コピーする。隠し属性もそのまま保たれる）
+        for sc in draggedURLs().sidecars {
+            let drag = NSDraggingItem(pasteboardWriter: sc as NSURL)
+            drag.setDraggingFrame(first.draggingFrame, contents: nil)
+            items.append(drag)
+        }
         beginDraggingSession(with: items, event: event, source: self)
     }
 

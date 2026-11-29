@@ -35,6 +35,7 @@ final class GeneralSettingsController: NSViewController {
     private let columnsLabel = NSTextField(labelWithString: "")
     private let namesCheck = NSButton(checkboxWithTitle: "ファイル名を表示", target: nil, action: nil)
     private let zoomPopup = NSPopUpButton()
+    private let hideSidecarsCheck = NSButton(checkboxWithTitle: "XMP ファイルを隠しファイルにする", target: nil, action: nil)
 
     override func loadView() {
         for b in [sizeMode, columnsMode] {
@@ -63,6 +64,14 @@ final class GeneralSettingsController: NSViewController {
         zoomNote.font = .systemFont(ofSize: 11)
         zoomNote.textColor = .secondaryLabelColor
         zoomNote.preferredMaxLayoutWidth = 320
+        hideSidecarsCheck.target = self
+        hideSidecarsCheck.action = #selector(hideSidecarsChanged)
+        let hideNote = NSTextField(wrappingLabelWithString: XMPSidecar.hideNote)
+        hideNote.font = .systemFont(ofSize: 11)
+        hideNote.textColor = .secondaryLabelColor
+        hideNote.preferredMaxLayoutWidth = 320
+        let heading3 = NSTextField(labelWithString: "XMP ファイル")
+        heading3.font = .boldSystemFont(ofSize: 13)
 
         let heading1 = NSTextField(labelWithString: "サムネイル")
         heading1.font = .boldSystemFont(ofSize: 13)
@@ -77,6 +86,9 @@ final class GeneralSettingsController: NSViewController {
             [heading2, NSGridCell.emptyContentView],
             [NSTextField(labelWithString: "クリックしたときの拡大率"), zoomPopup],
             [NSGridCell.emptyContentView, zoomNote],
+            [heading3, NSGridCell.emptyContentView],
+            [NSGridCell.emptyContentView, hideSidecarsCheck],
+            [NSGridCell.emptyContentView, hideNote],
         ])
         grid.column(at: 0).xPlacement = .trailing
         grid.rowAlignment = .firstBaseline
@@ -90,7 +102,7 @@ final class GeneralSettingsController: NSViewController {
             grid.trailingAnchor.constraint(lessThanOrEqualTo: v.trailingAnchor, constant: -24),
             grid.topAnchor.constraint(equalTo: v.topAnchor, constant: 20),
             v.widthAnchor.constraint(equalToConstant: 560),
-            v.heightAnchor.constraint(equalToConstant: 360),
+            v.heightAnchor.constraint(equalToConstant: 440),
         ])
         view = v
         refresh()
@@ -109,6 +121,11 @@ final class GeneralSettingsController: NSViewController {
         namesCheck.state = c.showNames ? .on : .off
         let zoom = d.integer(forKey: PreviewSettings.zoomPercentKey)
         zoomPopup.selectItem(withTag: zoom > 0 ? zoom : PreviewSettings.defaultZoomPercent)
+        hideSidecarsCheck.state = XMPSidecar.hidesSidecars ? .on : .off
+    }
+
+    @objc private func hideSidecarsChanged() {
+        d.set(hideSidecarsCheck.state == .on, forKey: XMPSidecar.hideKey)
     }
 
     @objc private func modeChanged(_ sender: NSButton) {

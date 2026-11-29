@@ -20,6 +20,8 @@ struct PhotoGridView: NSViewRepresentable {
     var onToggleDeveloped: ([URL]) -> Void
     /// ⌘⌫ でゴミ箱へ（グリッドにフォーカスがあるときだけ。検索欄での ⌘⌫ と区別するため）
     var onTrash: ([URL]) -> Void
+    /// ドラッグするファイルと一緒に運ぶサイドカー
+    var sidecarsForDrag: ([URL]) -> [URL]
     /// 右クリックメニュー（対象のファイルを受け取って作る）
     var contextMenu: ([URL]) -> NSMenu?
 
@@ -54,6 +56,7 @@ struct PhotoGridView: NSViewRepresentable {
         cv.onRate = { [weak coordinator] urls, r in coordinator?.parent?.onRate(urls, r) }
         cv.onToggleDeveloped = { [weak coordinator] urls in coordinator?.parent?.onToggleDeveloped(urls) }
         cv.onTrash = { [weak coordinator] urls in coordinator?.parent?.onTrash(urls) }
+        cv.sidecarsForDrag = { [weak coordinator] urls in coordinator?.parent?.sidecarsForDrag(urls) ?? [] }
         cv.onClickSelectionChange = { [weak coordinator] added in coordinator?.selectionChangedByClick(added) }
         cv.urlsForIndexPaths = { [weak coordinator] paths in
             guard let ds = coordinator?.dataSource else { return [] }
@@ -173,7 +176,7 @@ struct PhotoGridView: NSViewRepresentable {
             notifySelection(lastAddedPaths: added)
         }
 
-        // Finder などへのドラッグ（1 枚、または未選択のセルから始めたとき。複数選択中は PhotoCollectionView が行う）
+        // Finder などへのドラッグは PhotoCollectionView が自前で始める（サイドカーも運ぶため）。これは念のための標準の受け口
         func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>,
                             with event: NSEvent) -> Bool { true }
 

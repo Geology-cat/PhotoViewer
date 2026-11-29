@@ -194,6 +194,14 @@ final class SidecarWriter {
             DispatchQueue.main.async { completion(failed) }
         }
     }
+
+    /// 各サイドカーの隠し属性を付ける・外し、失敗したものをメインスレッドで返す（書き込みと同じキューで順番に行う）
+    func setHidden(_ hidden: Bool, _ urls: [URL], completion: @escaping ([URL]) -> Void) {
+        queue.async {
+            let failed = urls.filter { !XMPSidecar.setHidden(hidden, at: $0) }
+            DispatchQueue.main.async { completion(failed) }
+        }
+    }
 }
 
 // MARK: - フォルダの監視

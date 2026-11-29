@@ -243,6 +243,7 @@ private struct GridArea: View {
                 onRate: { browser.setRating($1, for: $0) },
                 onToggleDeveloped: { browser.toggleDeveloped(for: $0) },
                 onTrash: { browser.moveToTrash($0, undoManager: undoManager) },
+                sidecarsForDrag: { browser.sidecarsMoving(with: $0) },
                 contextMenu: { urls in
                     GridContextMenu.make(for: urls, settings: settings,
                                          onRename: { browser.renameTargets = urls },

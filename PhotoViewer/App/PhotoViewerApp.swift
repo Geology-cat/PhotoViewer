@@ -64,6 +64,9 @@ struct PhotoViewerApp: App {
                 }
                     .keyboardShortcut("r", modifiers: [.command, .shift])
                 Divider()
+                Button("表示中のフォルダの XMP を隠す") { browser.setSidecarsHidden(true) }
+                Button("表示中のフォルダの XMP を表示する") { browser.setSidecarsHidden(false) }
+                Divider()
                 Button("Quick Look（Space）") {
                     if !browser.selection.isEmpty {
                         (NSApp.keyWindow?.firstResponder as? PhotoCollectionView)?.toggleQuickLook()

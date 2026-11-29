@@ -400,18 +400,40 @@ final class BrowserModel {
         })
     }
 
+    // MARK: - サイドカーを一緒に運ぶ・隠す
+
+    /// urls を移動・削除するときに一緒に運ぶサイドカー
+    /// RAW＋JPEG の組のように同じサイドカーを共有するファイルが残るときは、残る方の★が消えないよう運ばない
+    func sidecarsMoving(with urls: [URL]) -> [URL] {
+        let moving = Set(urls)
+        var keys: [String] = []
+        for u in urls {
+            let key = FolderScanner.sidecarKey(u)
+            if !keys.contains(key) { keys.append(key) }
+        }
+        let remaining = Set(items.lazy.filter { !moving.contains($0.url) }.map { $0.sidecarKey })
+        return keys.compactMap { remaining.contains($0) ? nil : sidecarIndex[$0] }
+    }
+
+    /// 表示中のフォルダのサイドカーに隠し属性を付ける・外す（「写真」メニュー）
+    func setSidecarsHidden(_ hidden: Bool) {
+        let targets = Array(Set(sidecarIndex.values))
+        guard !targets.isEmpty else { return }
+        SidecarWriter.shared.setHidden(hidden, targets) { failed in
+            if !failed.isEmpty {
+                self.onAlert?("XMP ファイルを\(hidden ? "隠せません" : "表示できません")でした（\(failed.count) 件）\n"
+                    + failed.prefix(3).map { $0.lastPathComponent }.joined(separator: "\n"))
+            }
+        }
+    }
+
     // MARK: - ゴミ箱
 
     /// ゴミ箱へ移す。同名のファイルがすべてなくなるならサイドカーも移す。⌘Z で戻せる
     func moveToTrash(_ urls: [URL], undoManager: UndoManager?) {
         guard !urls.isEmpty else { return }
         let removing = Set(urls)
-        var targets = urls
-        for u in urls {
-            let key = FolderScanner.sidecarKey(u)
-            let siblingsRemain = items.contains { FolderScanner.sidecarKey($0.url) == key && !removing.contains($0.url) }
-            if !siblingsRemain, let sc = sidecarIndex[key], !targets.contains(sc) { targets.append(sc) }
-        }
+        let targets = urls + sidecarsMoving(with: urls)
         runInBackground({ () -> ([(original: URL, trashed: URL)], [String]) in
             var restored: [(original: URL, trashed: URL)] = []
             var failed: [String] = []

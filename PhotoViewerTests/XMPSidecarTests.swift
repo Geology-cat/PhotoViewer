@@ -121,6 +121,67 @@ struct XMPSidecarTests {
         try XMPSidecar.write(PhotoTags(rating: 4, developed: true), to: url)
         #expect(try XMPSidecar.read(from: url) == PhotoTags(rating: 4, developed: true))
     }
+
+    private static func isHidden(_ url: URL) -> Bool {
+        var u = url
+        u.removeAllCachedResourceValues()
+        return (try? u.resourceValues(forKeys: [.isHiddenKey]))?.isHidden == true
+    }
+
+    @Test func 設定に従って隠し属性を付ける() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("IMG_0002.xmp")
+        try XMPSidecar.write(PhotoTags(rating: 2), to: url, hide: true)
+        #expect(Self.isHidden(url))
+        // 書き直しても（.atomic で置き換わっても）隠れたまま
+        try XMPSidecar.update(at: url, hide: true) { $0.rating = 5 }
+        #expect(Self.isHidden(url))
+        #expect(try XMPSidecar.read(from: url) == PhotoTags(rating: 5))
+        // 設定がオフなら見えるファイルになる
+        try XMPSidecar.update(at: url, hide: false) { $0.developed = true }
+        #expect(!Self.isHidden(url))
+        // まとめて隠す・表示する
+        #expect(XMPSidecar.setHidden(true, at: url))
+        #expect(Self.isHidden(url))
+        #expect(XMPSidecar.setHidden(false, at: url))
+        #expect(!Self.isHidden(url))
+    }
+
+    @Test func 隠したサイドカーも走査で見つける() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let sub = dir.appendingPathComponent("サブ")
+        let hiddenSub = dir.appendingPathComponent("隠しフォルダ")
+        for d in [dir, sub, hiddenSub] { try fm.createDirectory(at: d, withIntermediateDirectories: true) }
+        defer { try? fm.removeItem(at: dir) }
+        func touch(_ u: URL) { fm.createFile(atPath: u.path, contents: Data([0])) }
+
+        let photo = dir.appendingPathComponent("IMG_1.JPG")
+        touch(photo)
+        let sidecar = dir.appendingPathComponent("IMG_1.xmp")
+        try XMPSidecar.write(PhotoTags(rating: 3), to: sidecar, hide: true)
+        // 「.」で始まるもの（AppleDouble など）は飛ばす
+        touch(dir.appendingPathComponent("._IMG_1.JPG"))
+        touch(dir.appendingPathComponent(".IMG_2.xmp"))
+        // 隠し属性の付いた写真・フォルダは、これまでどおり飛ばす
+        let hiddenPhoto = dir.appendingPathComponent("IMG_3.JPG")
+        touch(hiddenPhoto)
+        #expect(XMPSidecar.setHidden(true, at: hiddenPhoto))
+        touch(sub.appendingPathComponent("IMG_4.JPG"))
+        try XMPSidecar.write(PhotoTags(rating: 1), to: sub.appendingPathComponent("IMG_4.xmp"), hide: true)
+        touch(hiddenSub.appendingPathComponent("IMG_5.JPG"))
+        #expect(XMPSidecar.setHidden(true, at: hiddenSub))
+
+        let flat = FolderScanner.scan(dir)
+        #expect(flat.items.map(\.url.lastPathComponent) == ["IMG_1.JPG"])
+        #expect(flat.sidecars.values.map(\.lastPathComponent) == ["IMG_1.xmp"])
+
+        let deep = FolderScanner.scan(dir, recursive: true)
+        #expect(Set(deep.items.map(\.url.lastPathComponent)) == ["IMG_1.JPG", "IMG_4.JPG"])
+        #expect(Set(deep.sidecars.values.map(\.lastPathComponent)) == ["IMG_1.xmp", "IMG_4.xmp"])
+    }
 }
 
 /// ファイル内の XMP に★があり、サイドカーがまだ無い JPEG の扱い

@@ -46,6 +46,11 @@ actor SidecarWriter {
         }
         return failed
     }
+
+    /// 各サイドカーの隠し属性を付ける・外す（書き込みと重ならないよう同じ順番待ちに入れる）。失敗したものを返す
+    func setHidden(_ hidden: Bool, _ urls: [URL]) -> [URL] {
+        urls.filter { !XMPSidecar.setHidden(hidden, at: $0) }
+    }
 }
 #endif
 
@@ -81,23 +86,57 @@ enum XMPSidecar {
     // MARK: 書き込み
 
     /// サイドカーに書く（既存のファイルがあれば対象の項目だけ書き換える）
-    static func write(_ tags: PhotoTags, to url: URL, now: Date = Date()) throws {
+    /// - Parameter hide: 書いた後に隠し属性を付けるか（既定は設定の値）
+    static func write(_ tags: PhotoTags, to url: URL, now: Date = Date(), hide: Bool = hidesSidecars) throws {
         let existing = try? Data(contentsOf: url)
         let data = try updated(existing, with: tags, now: now)
         try data.write(to: url, options: .atomic)
+        if hide { setHidden(true, at: url) }
     }
 
     /// 既存のサイドカーを読み、change で変更して書き戻す。変更後の値を返す
     /// - Parameter base: サイドカーがまだ無いときの初期値。カメラや Lightroom がファイル内に書いた★を引き継ぐために使う
     @discardableResult
     static func update(at url: URL, base: PhotoTags = PhotoTags(), now: Date = Date(),
-                       change: (inout PhotoTags) -> Void) throws -> PhotoTags {
+                       hide: Bool = hidesSidecars, change: (inout PhotoTags) -> Void) throws -> PhotoTags {
         let existing = try? Data(contentsOf: url)
         var tags = try existing.map(parse) ?? base
         change(&tags)
         let data = try updated(existing, with: tags, now: now)
         try data.write(to: url, options: .atomic)
+        if hide { setHidden(true, at: url) }
         return tags
+    }
+
+    // MARK: 隠し属性
+
+    // 書き込み（.atomic）は別のファイルに置き換えるため、元の隠し属性は残らない。書くたびに付け直す。
+    // 設定がオフなら、書いたファイルは見えるファイルになる
+
+    /// 「サイドカーを隠す」設定の UserDefaults のキー（通常版・レガシー版で共通）
+    static let hideKey = "sidecar.hidden"
+
+    /// 環境設定に出す説明（通常版・レガシー版で共通）
+    static let hideNote = "★や現像済みを書き込むときに、XMP ファイルを Finder で見えないようにします（⌘⇧. で表示）。ファイル名は変わらないので、Lightroom や Bridge からもそのまま読めます。今ある XMP ファイルは「写真」メニューの「表示中のフォルダの XMP を隠す／表示する」で切り替えられます。"
+
+    /// サイドカーを隠すか（未設定なら隠す）
+    static var hidesSidecars: Bool {
+        UserDefaults.standard.object(forKey: hideKey) as? Bool ?? true
+    }
+
+    /// サイドカーに隠し属性（Finder で見えなくする印。chflags hidden と同じ）を付ける・外す
+    /// ファイル名は変えないので、Lightroom や Bridge からはそのまま読める。対応しないディスクでは失敗を返す
+    @discardableResult
+    static func setHidden(_ hidden: Bool, at url: URL) -> Bool {
+        var u = url
+        var values = URLResourceValues()
+        values.isHidden = hidden
+        do {
+            try u.setResourceValues(values)
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// XMP データを書き換えた結果を返す（existing が nil なら新規作成）

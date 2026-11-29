@@ -10,7 +10,7 @@ struct SettingsView: View {
             AssociationSettingsView()
                 .tabItem { Label("関連アプリ", systemImage: "app.badge") }
         }
-        .frame(width: 560, height: 420)
+        .frame(width: 560, height: 520)
     }
 }
 
@@ -22,6 +22,7 @@ private struct GeneralSettingsView: View {
     @AppStorage(GridSettings.columnsKey) private var columns = GridSettings.defaultColumns
     @AppStorage(GridSettings.showNamesKey) private var showNames = true
     @AppStorage(PreviewSettings.zoomPercentKey) private var zoomPercent = PreviewSettings.defaultZoomPercent
+    @AppStorage(XMPSidecar.hideKey) private var hideSidecars = true
 
     var body: some View {
         Form {
@@ -48,6 +49,12 @@ private struct GeneralSettingsView: View {
                     ForEach(PreviewSettings.zoomPercents, id: \.self) { Text("\($0)%").tag($0) }
                 }
                 Text("100% は画像の 1 ピクセルを画面の 1 ピクセルで表示します。拡大中はドラッグで動かせ、もう一度クリックすると全体表示に戻ります。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("XMP ファイル（★・現像済みの保存先）") {
+                Toggle("XMP ファイルを隠しファイルにする", isOn: $hideSidecars)
+                Text(XMPSidecar.hideNote)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

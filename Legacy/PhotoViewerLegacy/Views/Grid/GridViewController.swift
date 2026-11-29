@@ -86,6 +86,7 @@ final class GridViewController: NSViewController, NSCollectionViewDelegate {
         cv.onRate = { [weak self] urls, r in self?.browser.setRating(r, for: urls) }
         cv.onToggleDeveloped = { [weak self] urls in self?.browser.toggleDeveloped(for: urls) }
         cv.onTrash = { [weak self] urls in self?.browser.moveToTrash(urls, undoManager: self?.undoManager) }
+        cv.sidecarsForDrag = { [weak self] urls in self?.browser.sidecarsMoving(with: urls) ?? [] }
         cv.onClickSelectionChange = { [weak self] added in self?.notifySelection(lastAddedPaths: added) }
         cv.urlsForIndexPaths = { [weak self] paths in
             guard let ds = self?.dataSource else { return [] }
@@ -243,7 +244,7 @@ final class GridViewController: NSViewController, NSCollectionViewDelegate {
         }
     }
 
-    // Finder などへのドラッグ（1 枚、または未選択のセルから始めたとき。複数選択中は PhotoCollectionView が行う）
+    // Finder などへのドラッグは PhotoCollectionView が自前で始める（サイドカーも運ぶため）。これは念のための標準の受け口
     func collectionView(_ collectionView: NSCollectionView, canDragItemsAt indexPaths: Set<IndexPath>,
                         with event: NSEvent) -> Bool { true }
 

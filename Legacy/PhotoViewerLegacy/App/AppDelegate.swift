@@ -124,6 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             .separator(),
             item("名前を一括変更…", #selector(renameSelected), "r", [.command, .shift]),
             .separator(),
+            item("表示中のフォルダの XMP を隠す", #selector(hideSidecars)),
+            item("表示中のフォルダの XMP を表示する", #selector(showSidecars)),
+            .separator(),
             item("Quick Look（Space）", #selector(quickLook)),
             item("ゴミ箱に入れる（⌘⌫）", #selector(trashSelected)),
         ]
@@ -187,6 +190,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc private func renameSelected() {
         if !selected.isEmpty { showRename(selected) }
     }
+
+    @objc private func hideSidecars() { browser.setSidecarsHidden(true) }
+    @objc private func showSidecars() { browser.setSidecarsHidden(false) }
 
     @objc private func quickLook() {
         guard !browser.selection.isEmpty else { return }

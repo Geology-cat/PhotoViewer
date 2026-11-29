@@ -168,6 +168,23 @@ enum SelfTest {
             let writer = cv.pasteboardWriter(at: IndexPath(item: 0, section: 0)) as? NSURL
             check("ドラッグで渡すのはファイルの URL", (writer as URL?) == browser.displayedItems.first?.url)
         }
+        // ドラッグで一緒に運ぶサイドカー（RAW＋JPEG の片方だけなら運ばない）
+        step("ドラッグで運ぶ XMP の確認") {
+            let names = { (urls: [URL]) in urls.map { $0.lastPathComponent }.sorted() }
+            if let a = url(named: "IMG_0001.JPG") {
+                check("1 枚なら XMP も運ぶ", names(browser.sidecarsMoving(with: [a])) == ["IMG_0001.xmp"])
+            }
+            if let jpg = url(named: "DSC_1000.JPG"), let heic = url(named: "DSC_1000.HEIC") {
+                check("組の片方だけなら XMP は運ばない", browser.sidecarsMoving(with: [jpg]).isEmpty)
+                check("組の両方なら XMP を 1 つ運ぶ", names(browser.sidecarsMoving(with: [jpg, heic])) == ["DSC_1000.xmp"])
+            }
+            if let a = url(named: "IMG_0001.JPG") { browser.updateSelection([a], lastAdded: a) }
+        }
+        step("グリッドからのドラッグの中身", wait: 0.5) {
+            let d = grid().draggedURLs()
+            check("グリッドのドラッグに XMP が入る", d.files.map { $0.lastPathComponent } == ["IMG_0001.JPG"]
+                    && d.sidecars.map { $0.lastPathComponent } == ["IMG_0001.xmp"])
+        }
 
         // 矢印キー（行の端で回り込む）
         step("グリッドにフォーカス", wait: 0.5) {
