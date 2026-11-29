@@ -30,8 +30,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.geologycat.PhotoViewer
         PRODUCT_NAME: PhotoViewer
-        MARKETING_VERSION: "1.1.6"
-        CURRENT_PROJECT_VERSION: "9"
+        MARKETING_VERSION: "1.1.7"
+        CURRENT_PROJECT_VERSION: "10"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: PhotoViewer/Resources/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: PhotoViewer
