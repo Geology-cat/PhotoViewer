@@ -57,7 +57,7 @@ open build/Build/Products/Debug/PhotoViewer.app
 - **処理部分は通常版のファイルを共有する**（`Legacy/project.yml` の sources を参照）。共有ファイルでは、10.12 で使えないもの（async/await・actor・`MainActor`・CryptoKit・UTType・新しい FileHandle API など）を使わないか、`#if LEGACY` / `#available` で切り替える。共有ファイルを変えたら両方をビルドする。
 - 共有している主なもの：Models、FolderScanner、PhotoFilter、RenameService、TIFFCompositeReader、MetadataReader、XMPSidecar、ThumbnailDiskCache、ThumbnailLoader、VideoSupport、DirectoryEventWatcher、GridSettings、`Views/Grid/GridComponents.swift`（グリッドの並べ方・クリック・キー操作・Quick Look）、`Views/Inspector/PreviewGeometry.swift`（拡大・回転の計算）。
 - レガシー版だけのもの：`BrowserModel`（状態。変更は NotificationCenter で知らせる）、GCD 版の読み込み（`LegacyLoaders.swift`）、AppKit の画面、コードで描いたアイコン（`LegacyIcons`。SF Symbols は 11 以降）。
-- 自動の動作確認：`PV_SELFTEST=<画像の保存先> PV_SELFTEST_FOLDER=<TestData/基本> PV_SELFTEST_VIDEO=<TestData/動画> "Legacy/build/Build/Products/Debug/PhotoViewer Legacy.app/Contents/MacOS/PhotoViewer Legacy"`。マウス・キーのイベントを送って結果を標準エラー出力に書き、場面ごとの画面を保存する（★の書き込みは TestData で行い元に戻す）。普通のクリックだけは、テスト環境では OS の選択処理が働かないため不合格になる（実機で確認する）。
+- 自動の動作確認：`PV_SELFTEST=<画像の保存先> PV_SELFTEST_FOLDER=<TestData/基本> PV_SELFTEST_VIDEO=<TestData/動画> "Legacy/build/Build/Products/Debug/PhotoViewer Legacy.app/Contents/MacOS/PhotoViewer Legacy"`。マウス・キーのイベントを送って結果を標準エラー出力に書き、場面ごとの画面を保存する（★の書き込みは TestData で行い元に戻す）。セルのクリック・ドラッグは `PhotoCollectionView` が自前で処理するので、普通のクリックも合格する。ただし Finder への実際のドラッグは確かめられないため、実機で確認する。
 - 予備：Xcode 13.4.1（`~/Library/Developer/Xcode13/Xcode.app`、10.12 を正式に扱える最後の版）もこの Mac で動く。ただし Swift 5.6 なので、共有コードの新しい書き方（switch 式など）はそのままではビルドできない。
 
 ## 技術的な決定事項
@@ -79,6 +79,9 @@ open build/Build/Products/Debug/PhotoViewer.app
 | ディスクキャッシュ | 20MB 以上で読むのに 0.2 秒以上かかった画像の縮小版を `~/Library/Caches/com.geologycat.PhotoViewer/Thumbnails` に保存（1GB まで） |
 | 動画 | AVFoundation（サムネイル・撮影情報）。プレビューは AppKit の `AVPlayerView`（SwiftUI の `VideoPlayer` は起動時に異常終了したため使わない） |
 | サイドバーの即時反映 | FSEvents（`DirectoryEventWatcher`）で表示中の起点以下を監視 |
+| XMP の隠し属性 | 書き込むたびに隠し属性を付け直す（`.atomic` の書き込みで外れるため）。設定キーは `sidecar.hidden`（両版共通、既定はオン） |
+| 隠した XMP の走査 | `FolderScanner` のファイル列挙に `.skipsHiddenFiles` を**使わない**（隠した .xmp が見つからなくなり、★がすべて消えたように見える）。「.」で始まるもの・隠しフォルダは自分で飛ばす |
+| ドラッグで XMP を運ぶ | グリッドからのドラッグでサイドカーも渡す。RAW＋JPEG の片方だけなら運ばない（ゴミ箱と同じ `sidecarsMoving(with:)`） |
 
 ## コード構成
 ```
